@@ -53,7 +53,7 @@
   "license": "MIT",
   "dependencies": {
     "imapflow": "^2.15.2",
-    "mailparser": "^3.15.12"
+    "mailparser": "^3.15.10"
   },
   "devDependencies": {
     "hoodiecrow-imap": "^3.3.1"

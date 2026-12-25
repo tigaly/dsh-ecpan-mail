@@ -77,15 +77,17 @@
 }
 ```
 
-## 2. IMAP 客户端
+## 2. 邮件服务
 
-`src/imap/client.mjs` 导出 `class ImapClient`。
+`src/mail/mailbox.mjs` 导出工厂函数 `createMailbox`。
+
+**实现基于成熟库，不自研协议**：`imapflow`（IMAP 客户端）与 `mailparser`（MIME 解析）。自研 IMAP 报文、字面量、modified UTF-7、多层 multipart、字符集转换与 RFC 2047 已被明确否决——这些都有经生产验证的实现，重写只会引入边界 bug。
 
 ```js
-new ImapClient({
+createMailbox({
   host: string,
   port: number,
-  secure: boolean,           // true = 隐式 TLS（993）；false = 明文，若服务器广告 STARTTLS 则自动升级
+  secure: boolean,           // true = 隐式 TLS（993）
   user: string,
   password: string,
   connectTimeoutMs?: number,  // 默认 15000
@@ -102,7 +104,7 @@ new ImapClient({
 | `listFolders()` | `FolderInfo[]` | `LIST "" "*"`，并解码 modified UTF-7 得到 `name`。 |
 | `openFolder(path, { readOnly })` | `FolderStatus` | `SELECT` 或 `EXAMINE`。切换文件夹后续命令都作用于它。 |
 | `listMessages({ offset, limit, unreadOnly, since, before })` | `{ total, messages: HeaderSummary[] }` | 按 UID 倒序（最新在前）。`offset` 0-based；`limit` 默认 20、上限 100。`since`/`before` 接受 ISO 日期字符串。 |
-| `fetchMessage(uid, { markSeen })` | `ParsedMessage` | 默认用 `BODY.PEEK[]`（**不改变 \Seen**）；`markSeen: true` 时才用 `BODY[]`。 |
+| `fetchMessage(uid, { markSeen, maxBytes })` | `ParsedMessage` | 默认**不改变 \Seen**（imapflow 的 `download` 走 BODY.PEEK）；只有 `markSeen: true` 才标记已读。`maxBytes` 默认 5 MiB，走 imapflow 的流式限流；真碰到上限且原邮件更大时置 `truncated: true`。 |
 | `setFlags(uid, { add, remove })` | `void` | 走 `UID STORE ±FLAGS (...)`。`add`/`remove` 为 `"\Seen"` 这类字符串数组。 |
 | `search({ unseenOnly, subject, from, since, before })` | `{ uids: number[] }` | 组合成 IMAP `SEARCH` 条件；无条件是非法输入。 |
 | `close()` | `void` | `LOGOUT` 并释放 socket；重复调用安全。 |
@@ -165,7 +167,7 @@ export function encodeModifiedUtf7(input: string): string
 3. 注册工具（见 §6）。
 4. 暴露 `ctx.ecpanMail` 服务给面板与工具共用。
 
-`src/client/`（Client 侧）职责：在左侧「云空间」页的子槽位 `ecpan-cloud.mail` 注册配置面板；不依赖云空间其它三件套（邮件能力独立）。
+`src/client/`（Client 侧）职责：在**自己的插件详情页** `plugins.bundle.config`（key 为本包名）注册配置面板。邮件能力独立于云空间三件套，因此**不寄生于** `ecpan-cloud.*` 子槽位，单独安装本插件即可配置。
 
 ## 6. 工具
 
