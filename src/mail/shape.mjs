@@ -146,16 +146,20 @@ export function shapeFolder(folder) {
     fallbackName = parts[parts.length - 1] || path;
   }
 
-  let candidate;
-  if (typeof folder.name === 'string' && folder.name !== '') candidate = folder.name;
-  else if (fallbackName !== path) candidate = fallbackName;
-  else candidate = path;
+  let name;
+  if (typeof folder.name === 'string' && folder.name !== '') {
+    // imapflow already decoded the name. Only fall back to decoding when the
+    // value still carries a modified-UTF-7 shift for non-ASCII text; a plain
+    // name that merely contains '&' (e.g. "R&D-Notes") is left untouched.
+    const decoded = decodeModifiedUtf7(folder.name);
+    name = /[^\x00-\x7F]/.test(decoded) ? decoded : folder.name;
+  } else {
+    name = decodeModifiedUtf7(fallbackName !== path ? fallbackName : path);
+  }
 
   return {
     path,
-    // imapflow normally hands us an already-decoded name; only decode when a
-    // server/version leaked the modified UTF-7 spelling through.
-    name: decodeModifiedUtf7(candidate),
+    name,
     delimiter,
     flags,
     selectable: !flags.some((flag) => flag.toLowerCase() === '\\noselect'),

@@ -423,7 +423,10 @@ export function createMailbox(config = {}) {
         }
         const raw = Buffer.concat(chunks, received);
         const fullSize = Number(meta.size ?? download.meta?.expectedSize ?? raw.length);
-        const truncated = received < fullSize;
+        // Only a read that actually hit the cap counts as truncated; a server
+        // that re-encodes line endings can deliver a few bytes fewer than
+        // RFC822.SIZE without the message being incomplete.
+        const truncated = received >= maxBytes && fullSize > received;
 
         let parsed;
         try {
