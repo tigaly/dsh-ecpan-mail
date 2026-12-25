@@ -1,0 +1,8 @@
+# Dependencies
+node_modules/
+
+# Packed tarballs
+*.tgz
+
+# Agent worktrees
+.agents/
