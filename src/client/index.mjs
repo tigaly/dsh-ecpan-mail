@@ -1,9 +1,12 @@
 /**
  * Client half of the mailbox plugin.
  *
- * Registers one configuration panel on the Cloud Space page's `ecpan-cloud.mail`
- * sub-slot and nothing else: the plugin detail page stays documentation only,
- * so the same form never appears twice.
+ * Registers one configuration panel on this bundle's own page in the Plugins
+ * page, through the plugin manager's keyed `plugins.bundle.config` slot (keyed
+ * by the bundle's package name). Mail is an independent capability: it speaks
+ * IMAP to the mail server with its own credentials and does not read the Cloud
+ * Space trio, so it must not parasitise a Cloud Space page sub-slot — installing
+ * this plugin alone has to be enough to configure it.
  *
  * The panel talks to the Host through the mounted `remote.ecpanMail` namespace.
  * Per Cordis, a panel must be mounted from a Context that actually authorised
@@ -20,19 +23,25 @@ export const inject = ['remote', 'slots', 'locale'];
 export const BUNDLE = MAIL_REMOTE_PACKAGE;
 
 /**
- * The sub-slot the Cloud Space page (`@tigaly/dsh-ecpan-cloud`) renders. Both
- * sides meet on this exact string; neither imports the other's Client module.
- * Without that page the injection stays pending, which is legal for Cordis.
+ * The plugin manager's slot for a bundle's own configuration. It is a keyed
+ * slot rendered on the bundle's page, and only with `view: 'page'`
+ * (`dsh-client-ui-plugin-manager/src/client/slot-contract.ts`).
  */
-export const ECPAN_CLOUD_MAIL_SLOT = 'ecpan-cloud.mail';
+export const MAIL_CONFIG_SLOT = 'plugins.bundle.config';
+/** The key the slot looks up: the bundle's package name, never a row id. */
+export const MAIL_CONFIG_KEY = MAIL_REMOTE_PACKAGE;
+
+function panelProps(remote, mounted) {
+  return () => ({ remote, mounted });
+}
 
 function registerPanel(scope, remote, mounted) {
-  const injectProps = () => ({ remote, mounted });
   // Owned by this context: unloading the plugin removes the panel with it.
-  scope.effect(() => scope.slots.inject(ECPAN_CLOUD_MAIL_SLOT, () => scope.slots.register({
-    name: ECPAN_CLOUD_MAIL_SLOT,
+  scope.effect(() => scope.slots.inject(MAIL_CONFIG_SLOT, () => scope.slots.register({
+    name: MAIL_CONFIG_SLOT,
+    key: MAIL_CONFIG_KEY,
     locale: NS,
-    inject: injectProps,
+    inject: panelProps(remote, mounted),
   }, MailConfigPanel)), 'ecpan-mail-ui: panel');
 }
 

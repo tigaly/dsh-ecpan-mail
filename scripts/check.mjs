@@ -161,8 +161,10 @@ for (const tool of host.createMailTools(service)) {
 const clientFile = join(root, 'lib', 'client.js');
 const clientText = await readFile(clientFile, 'utf8');
 assert.ok(clientText.includes('window.__ModuleLoader__.load'), 'lib/client.js must use the Web shell module loader');
-assert.ok(!clientText.includes('plugins.bundle.config'),
-  'the panel must not also render on the plugin detail page');
+assert.ok(clientText.includes('plugins.bundle.config'),
+  'the panel must register on the plugin detail page slot plugins.bundle.config');
+assert.ok(!clientText.includes('ecpan-cloud.'),
+  'mail is independent: the panel must not parasitise a Cloud Space sub-slot');
 assert.ok(!/node:(?:fs|path|crypto|os|url)/u.test(clientText), 'the Client artifact must stay browser-safe');
 
 const loaded = [];
@@ -196,7 +198,8 @@ const client = loaded[0].factory((specifier) => {
 
 assert.deepEqual([...client.inject], ['remote', 'slots', 'locale'], 'the Client half must inject remote, slots and locale');
 assert.equal(typeof client.apply, 'function', 'the Client artifact must export apply()');
-assert.equal(client.ECPAN_CLOUD_MAIL_SLOT, 'ecpan-cloud.mail', 'the panel must register on the ecpan-cloud.mail sub-slot');
+assert.equal(client.MAIL_CONFIG_SLOT, 'plugins.bundle.config', 'the panel must register on plugins.bundle.config');
+assert.equal(client.MAIL_CONFIG_KEY, manifest.name, 'the bundle-config key must be this package name');
 assert.equal(client.MAIL_REMOTE?.package, manifest.name, 'the Client Remote must be declared for this package');
 const endpoints = Object.keys(client.MAIL_REMOTE.methods).sort();
 const expected = host.MAIL_REMOTE_METHODS.map((method) => `${host.MAIL_REMOTE_NAMESPACE}/${method}`).sort();

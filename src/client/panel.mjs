@@ -75,8 +75,10 @@ async function unwrap(call) {
  * @param {string} [props.locale] - current Client locale.
  * @param {{ ecpanMail?: object }} [props.remote] - mounted Remote namespaces.
  * @param {boolean} [props.mounted] - whether the Remote was mounted.
+ * @param {'summary'|'page'} [props.view] - the view the plugin manager asks for;
+ *   a bundle's configuration is rendered as `page` only.
  */
-export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteMounted = true }) {
+export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteMounted = true, view }) {
   const fallbackT = useMemo(() => translator(locale), [locale]);
   const t = typeof suppliedT === 'function' ? suppliedT : fallbackT;
   // Holding only the authorised nested namespace keeps Cordis' access checks intact.
@@ -191,6 +193,10 @@ export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteM
     }
   }, [mailbox, busy, t]);
 
+  // The keyed bundle-config slot only ever renders the page view; anything else
+  // (a future summary projection) must not draw a second form.
+  if (view === 'summary') return null;
+
   if (!mailbox) {
     return h('section', { className: 'ecpan-mail', 'data-testid': 'ecpan-mail-panel' },
       h('style', null, styles),
@@ -205,6 +211,11 @@ export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteM
   const configured = config?.configured === true;
   const backend = status?.backend === 'storage' ? t('backendStorage') : t('backendMemory');
   const disabled = busy !== '' || loading;
+  // The default server is derived from the address being entered, never a
+  // hard-coded host: `imap.<domain>` is what the Host will use when it is left
+  // blank, so the placeholder shows exactly that.
+  const typedDomain = form.email.includes('@') ? form.email.slice(form.email.lastIndexOf('@') + 1).trim() : '';
+  const hostPlaceholder = typedDomain === '' ? 'imap.example.com' : `imap.${typedDomain}`;
 
   return h('section', { className: 'ecpan-mail', 'data-testid': 'ecpan-mail-panel' },
     h('style', null, styles),
@@ -265,7 +276,7 @@ export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteM
             type: 'text',
             autoComplete: 'off',
             value: form.host,
-            placeholder: 'imap.example.com',
+            placeholder: hostPlaceholder,
             disabled,
             'data-testid': 'mail-host',
             onChange: update('host'),

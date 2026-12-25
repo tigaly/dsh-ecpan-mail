@@ -472,12 +472,14 @@ async function loadClientArtifact() {
   };
 }
 
-test('客户端只在 ecpan-cloud.mail 子槽位注册面板，详情页不再渲染同一份配置', async () => {
+test('客户端只在本包详情页 plugins.bundle.config（key=包名）注册面板，不寄生云空间槽位', async () => {
   const { source, id, module } = await loadClientArtifact();
   assert.equal(id, '@tigaly/dsh-ecpan-mail');
   assert.deepEqual([...module.inject], ['remote', 'slots', 'locale']);
-  assert.ok(!source.includes('plugins.bundle.config'));
-  assert.equal(module.ECPAN_CLOUD_MAIL_SLOT, 'ecpan-cloud.mail');
+  assert.ok(source.includes('plugins.bundle.config'), 'the panel must register on the bundle config slot');
+  assert.ok(!source.includes('ecpan-cloud.'), 'mail must not depend on a Cloud Space sub-slot');
+  assert.equal(module.MAIL_CONFIG_SLOT, 'plugins.bundle.config');
+  assert.equal(module.MAIL_CONFIG_KEY, '@tigaly/dsh-ecpan-mail', 'the keyed slot key must be the package name');
   // The Client Remote must mirror the Host methods, or a panel call would reach
   // a method the Gateway never resolves.
   assert.equal(
@@ -510,7 +512,7 @@ test('客户端只在 ecpan-cloud.mail 子槽位注册面板，详情页不再�
     },
     slots: {
       inject(name, factory) {
-        assert.equal(name, 'ecpan-cloud.mail', `the panel must not register on ${name}`);
+        assert.equal(name, 'plugins.bundle.config', `the panel must not register on ${name}`);
         factory();
         return () => {};
       },
@@ -536,7 +538,9 @@ test('客户端只在 ecpan-cloud.mail 子槽位注册面板，详情页不再�
   assert.equal(JSON.stringify(injections), JSON.stringify([['remote.ecpanMail', 'slots']]));
   assert.equal(registrations.length, 1, 'exactly one panel must register');
   const registration = registrations[0];
-  assert.equal(registration.options.name, 'ecpan-cloud.mail');
+  // The brief's acceptance: key = this package name, slot = plugins.bundle.config.
+  assert.equal(registration.options.name, 'plugins.bundle.config');
+  assert.equal(registration.options.key, '@tigaly/dsh-ecpan-mail');
   assert.equal(registration.options.locale, 'ecpanMail');
   assert.equal(registration.options.inject().mounted, true);
   assert.equal(registration.options.inject().remote.ecpanMail, remoteApi);
@@ -546,6 +550,11 @@ test('客户端只在 ecpan-cloud.mail 子槽位注册面板，详情页不再�
   const text = JSON.stringify(element);
   assert.match(text, /邮箱/u);
   assert.doesNotMatch(text, /Host 未暴露邮箱 Remote/u);
+  assert.equal(
+    registration.component({ ...registration.options.inject(), locale: 'zh', view: 'summary' }),
+    null,
+    'the bundle config slot renders `page` only; a summary request must not duplicate the form',
+  );
   const panelSource = await readFile(join(root, 'src', 'client', 'panel.mjs'), 'utf8');
   assert.ok(!panelSource.includes('ctx.remote'), 'the panel must receive the Remote through slot inject, not read ctx');
 });
@@ -568,6 +577,7 @@ test('Remote 挂载失败时面板降级为"Host 未暴露 Remote"，而不是�
     },
     slots: {
       inject(name, factory) {
+        assert.equal(name, 'plugins.bundle.config');
         factory();
         return () => {};
       },
@@ -582,6 +592,8 @@ test('Remote 挂载失败时面板降级为"Host 未暴露 Remote"，而不是�
   };
   await assert.doesNotReject(() => module.apply(ctx));
   assert.equal(registrations.length, 1);
+  assert.equal(registrations[0].options.name, 'plugins.bundle.config');
+  assert.equal(registrations[0].options.key, '@tigaly/dsh-ecpan-mail');
   assert.equal(registrations[0].options.inject().mounted, false);
   assert.equal(JSON.stringify(registrations[0].options.inject().remote), '{}');
   assert.equal(warnings.length, 1);
