@@ -1,0 +1,7 @@
+# Keep line endings stable across checkouts. Without this, a worktree can be
+# checked out as CRLF while the index holds LF, which makes untouched files
+# show up as modified and invites accidental whole-file rewrites.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
