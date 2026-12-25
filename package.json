@@ -1,0 +1,54 @@
+{
+  "name": "@tigaly/dsh-ecpan-mail",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Mail (IMAP) access for DeepSeek Harness: list folders and messages, read bodies and attachments, search, and toggle read state for a configured mailbox.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tigaly/dsh-ecpan-mail.git"
+  },
+  "homepage": "https://github.com/tigaly/dsh-ecpan-mail#readme",
+  "bugs": {
+    "url": "https://github.com/tigaly/dsh-ecpan-mail/issues"
+  },
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22.19",
+    "dsh": "^0.3.0-rc.3"
+  },
+  "files": [
+    "lib",
+    "locale/*.json",
+    "cordis.patch.yml",
+    "docs",
+    "README.md",
+    "icon.svg"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "MIT"
+}

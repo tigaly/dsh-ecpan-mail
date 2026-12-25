@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Cloud Space mail",
+    "description": "Reads folders, message bodies and attachments from a configured mailbox over IMAP, with search and read-state control. Configured on the Cloud Space page in the left navigation.",
+    "detail": "docs/DETAIL.md"
+  }
+}

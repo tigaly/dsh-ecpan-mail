@@ -1,0 +1,6 @@
+# Registers this plugin only. Mail is an independent capability: it speaks IMAP
+# to the mail server with its own credentials, and does not read the Cloud Space
+# CDP connection or any of the three Cloud Space plugins.
+- insert:
+    - id: ecpan-mail
+      name: '@tigaly/dsh-ecpan-mail'
