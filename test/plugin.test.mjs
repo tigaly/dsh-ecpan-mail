@@ -350,6 +350,35 @@ test('连接最多一条：并发命令串行执行，连接被复用', async ()
   await service.close();
 });
 
+test('建连时给出足够的命令超时，且连接超时单独更短', async () => {
+  // A real 15.9 MiB message took ~17 s to read on the target server, which
+  // leaves almost no headroom under the mailbox layer's own 30 s default: a
+  // slightly larger message would surface as MAIL_TIMEOUT mid-download instead
+  // of a truncated result. The service must therefore pass a wider budget.
+  let received = null;
+  const service = createMailService({
+    mailboxFactory: async (options) => {
+      received = options;
+      return createMailbox();
+    },
+    store: createStore(ACCOUNT),
+  });
+
+  await service.listFolders();
+
+  assert.ok(received, 'the factory must receive options');
+  assert.ok(
+    received.commandTimeoutMs >= 60_000,
+    `commandTimeoutMs must cover large-message reads (got ${received.commandTimeoutMs})`,
+  );
+  assert.ok(
+    received.commandTimeoutMs > received.connectTimeoutMs,
+    'a message transfer may take longer than a handshake',
+  );
+
+  await service.close();
+});
+
 test('空闲 60 秒后断开，下一条命令重新建连', async () => {
   const timers = fakeTimers();
   const mailboxes = [];

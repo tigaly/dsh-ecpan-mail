@@ -40,6 +40,19 @@ export const MAX_LIMIT = 100;
  */
 export const MAIL_MAX_RENDER_CHARS = 256 * 1024;
 export const DEFAULT_IDLE_TIMEOUT_MS = 60_000;
+/**
+ * Timeout for one IMAP command issued through the tools.
+ *
+ * A real mailbox measured on this plugin's target server returned a 15.9 MiB
+ * message in ~17s (bandwidth plus attachment decoding), so `mailbox.mjs`'s own
+ * 30s default leaves too little headroom: a slightly larger message would fail
+ * mid-download as MAIL_TIMEOUT instead of returning a truncated result. 90s
+ * keeps roughly five times the observed worst case while still bounding a hung
+ * server.
+ */
+export const DEFAULT_COMMAND_TIMEOUT_MS = 90_000;
+/** Connecting is a handshake, not a transfer; it does not need the command budget. */
+export const DEFAULT_CONNECT_TIMEOUT_MS = 30_000;
 /** What the authorization code looks like once it has been saved. */
 export const MASKED_PASSWORD = '****';
 
@@ -598,6 +611,8 @@ export function createMailService(options = {}) {
       secure: current.secure === true,
       user: current.email,
       password: current.password,
+      connectTimeoutMs: DEFAULT_CONNECT_TIMEOUT_MS,
+      commandTimeoutMs: DEFAULT_COMMAND_TIMEOUT_MS,
       logger,
     });
     if (instance === null || instance === undefined || typeof instance.connect !== 'function') {
