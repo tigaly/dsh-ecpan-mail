@@ -198,8 +198,11 @@ const client = loaded[0].factory((specifier) => {
 
 assert.deepEqual([...client.inject], ['remote', 'slots', 'locale'], 'the Client half must inject remote, slots and locale');
 assert.equal(typeof client.apply, 'function', 'the Client artifact must export apply()');
-assert.equal(client.MAIL_CONFIG_SLOT, 'plugins.bundle.config', 'the panel must register on plugins.bundle.config');
-assert.equal(client.MAIL_CONFIG_KEY, manifest.name, 'the bundle-config key must be this package name');
+// The mailbox lives in the main area, opened from the left navigation (same
+// shape as the Cloud Space page) — not on the plugin detail page.
+assert.equal(client.MAIL_PAGE_ID, 'ecpan-mail', 'the sidebar row id and the main slot key must be one literal');
+assert.equal(client.MAIL_PAGE_ORDER, 13);
+assert.equal(typeof client.registerMailPage, 'function', 'the Client artifact must expose the navigation registrar');
 assert.equal(client.MAIL_REMOTE?.package, manifest.name, 'the Client Remote must be declared for this package');
 const endpoints = Object.keys(client.MAIL_REMOTE.methods).sort();
 const expected = host.MAIL_REMOTE_METHODS.map((method) => `${host.MAIL_REMOTE_NAMESPACE}/${method}`).sort();

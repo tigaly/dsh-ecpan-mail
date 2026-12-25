@@ -18,31 +18,21 @@
 import { MailConfigPanel } from './panel.mjs';
 import { NS, en, zh } from './locales.mjs';
 import { MAIL_REMOTE, MAIL_REMOTE_PACKAGE } from './remote-contribution.mjs';
+import { registerMailPage } from './mail-page.mjs';
 
 export const inject = ['remote', 'slots', 'locale'];
 export const BUNDLE = MAIL_REMOTE_PACKAGE;
-
-/**
- * The plugin manager's slot for a bundle's own configuration. It is a keyed
- * slot rendered on the bundle's page, and only with `view: 'page'`
- * (`dsh-client-ui-plugin-manager/src/client/slot-contract.ts`).
- */
-export const MAIL_CONFIG_SLOT = 'plugins.bundle.config';
-/** The key the slot looks up: the bundle's package name, never a row id. */
-export const MAIL_CONFIG_KEY = MAIL_REMOTE_PACKAGE;
 
 function panelProps(remote, mounted) {
   return () => ({ remote, mounted });
 }
 
 function registerPanel(scope, remote, mounted) {
-  // Owned by this context: unloading the plugin removes the panel with it.
-  scope.effect(() => scope.slots.inject(MAIL_CONFIG_SLOT, () => scope.slots.register({
-    name: MAIL_CONFIG_SLOT,
-    key: MAIL_CONFIG_KEY,
-    locale: NS,
-    inject: panelProps(remote, mounted),
-  }, MailConfigPanel)), 'ecpan-mail-ui: panel');
+  // The mailbox lives in the main area, opened from the left navigation —
+  // the same shape the Cloud Space page uses. It is no longer registered on
+  // `plugins.bundle.config` (the plugin detail page): settings belong next to
+  // 机器人 / 云空间 / 灵畿 in the sidebar, not buried inside a plugin page.
+  scope.effect(() => registerMailPage(scope, { remote, mounted }), 'ecpan-mail-ui: page');
 }
 
 /**
@@ -79,3 +69,4 @@ export async function apply(ctx) {
 export { MailConfigPanel } from './panel.mjs';
 export { NS, en, zh, translator } from './locales.mjs';
 export { MAIL_REMOTE, MAIL_REMOTE_NAMESPACE, MAIL_REMOTE_PACKAGE } from './remote-contribution.mjs';
+export { registerMailPage, createMailPage, MAIL_PAGE_ID, MAIL_PAGE_ORDER } from './mail-page.mjs';
