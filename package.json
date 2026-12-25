@@ -50,5 +50,12 @@
     "check": "node scripts/check.mjs",
     "test": "node --test test/*.test.mjs"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "imapflow": "^2.15.2",
+    "mailparser": "^3.15.12"
+  },
+  "devDependencies": {
+    "hoodiecrow-imap": "^3.3.1"
+  }
 }
