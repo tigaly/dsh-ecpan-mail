@@ -9,6 +9,7 @@
  */
 
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { configPatchOf, formOf, portForSecure } from './form.mjs';
 import { translator } from './locales.mjs';
 
 const styles = `
@@ -66,16 +67,6 @@ async function unwrap(call) {
   if (result?.ok === true) return result.value;
   if (result?.ok === false) throw result.error;
   throw new Error('ecpan-mail: the Remote returned an invalid result envelope');
-}
-
-function formOf(config) {
-  return {
-    email: '',
-    password: '',
-    host: config?.host ?? '',
-    port: String(config?.port ?? 993),
-    secure: config?.secure !== false,
-  };
 }
 
 /**
@@ -141,8 +132,14 @@ export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteM
   }, [mailbox, applyConfig]);
 
   const update = (key) => (event) => {
-    const value = key === 'secure' ? event.target.checked : event.target.value;
+    const { value } = event.target;
     setForm((current) => ({ ...current, [key]: value }));
+  };
+
+  /** Flipping TLS moves a conventional port with it; a custom port stays put. */
+  const toggleSecure = (event) => {
+    const secure = event.target.checked;
+    setForm((current) => ({ ...current, secure, port: portForSecure(current.port, secure) }));
   };
 
   const save = useCallback(async () => {
@@ -150,14 +147,9 @@ export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteM
     setBusy('save');
     setNotice(null);
     try {
-      const patch = {
-        host: form.host.trim(),
-        port: Number(form.port),
-        secure: form.secure === true,
-      };
-      // Blank means "keep what is saved": the form never received the real values.
-      if (form.email.trim() !== '') patch.email = form.email.trim();
-      if (form.password !== '') patch.password = form.password;
+      // Blank means "keep what is saved": the form never received the real
+      // values, so an untouched field must not overwrite them.
+      const patch = configPatchOf(form);
       const value = await unwrap(mailbox.save(patch));
       applyConfig(value);
       setStatus((current) => ({ ...(current ?? {}), configured: value.configured === true, account: value }));
@@ -299,7 +291,7 @@ export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteM
           checked: form.secure,
           disabled,
           'data-testid': 'mail-secure',
-          onChange: update('secure'),
+          onChange: toggleSecure,
         }),
         h('span', { className: 'ecpan-mail__hint' }, t('secureLabel')))),
 

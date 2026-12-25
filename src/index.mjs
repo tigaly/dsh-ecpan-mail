@@ -70,8 +70,8 @@ function errorText(error) {
 /* --------------------------------------------------------------- masking */
 
 /**
- * Mask a mail address for display: `liuwei@cmss.chinamobile.com` becomes
- * `li***@cmss.chinamobile.com`. The domain is kept because it is what the user
+ * Mask a mail address for display: `zhangsan@example.com` becomes
+ * `zh***@example.com`. The domain is kept because it is what the user
  * has to recognize; the local part is not.
  *
  * @param {unknown} value - stored address.

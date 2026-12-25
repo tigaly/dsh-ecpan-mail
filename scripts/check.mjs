@@ -13,7 +13,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
@@ -24,6 +24,16 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const srcDir = join(root, 'src');
 const libDir = join(root, 'lib');
 const read = (path) => readFile(resolve(root, path), 'utf8');
+
+async function listSourceModules(dir) {
+  const files = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...(await listSourceModules(full)));
+    else if (entry.isFile() && entry.name.endsWith('.mjs')) files.push(full);
+  }
+  return files;
+}
 
 /* ------------------------------------------------------------- manifest */
 
@@ -71,6 +81,16 @@ for (const [file, language] of [['zh.json', 'zh'], ['en.json', 'en']]) {
   assert.ok(detailPath.startsWith(`${resolve(root)}${sep}`), `locale/${file} meta.detail must stay inside the package`);
   const info = await stat(detailPath);
   assert.ok(info.isFile(), `locale/${file} meta.detail points at a missing file: ${document.meta.detail}`);
+}
+
+/* --------------------------------------------- no hardcoded account values */
+
+// The five panel fields are configuration, never code: an address or server
+// baked into the source would ship one organization's mailbox to every user.
+for (const file of await listSourceModules(srcDir)) {
+  const text = await readFile(file, 'utf8');
+  assert.doesNotMatch(text, /chinamobile|cmcc\.|cmss\./iu,
+    `${file} hardcodes an organization mail address or server`);
 }
 
 /* ---------------------------------------------------------------- build */

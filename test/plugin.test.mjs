@@ -14,6 +14,7 @@ import {
   maskMailAddress,
   publicMailConfig,
 } from '../src/index.mjs';
+import { configPatchOf, formOf, portForSecure } from '../src/client/form.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -199,6 +200,49 @@ test('授权码与邮箱地址有稳定的掩码形式', () => {
   assert.equal(masked.host, 'imap.cmss.chinamobile.com');
   assert.equal(masked.port, 993);
   assert.equal(masked.secure, true);
+});
+
+test('面板表单：掩码不回填、空白字段不发送、端口与 TLS 成对换算', () => {
+  // Nothing secret ever enters an input: a save therefore cannot write `****`
+  // (or the masked address) back over the saved values.
+  assert.deepEqual(formOf(null), { email: '', password: '', host: '', port: '', secure: true });
+  const form = formOf({
+    email: 'li***@example.com',
+    password: '****',
+    host: 'imap.example.com',
+    port: 1993,
+    secure: false,
+  });
+  assert.equal(form.email, '');
+  assert.equal(form.password, '');
+  assert.equal(form.host, 'imap.example.com');
+  assert.equal(form.port, '1993');
+  assert.equal(form.secure, false);
+  assert.equal(
+    JSON.stringify(configPatchOf(form)),
+    '{"secure":false,"host":"imap.example.com","port":1993}',
+    'an untouched address and code must be omitted, never sent as a mask',
+  );
+
+  // Blank / unusable values fall back to the Host's keep-or-derive behaviour.
+  assert.equal(JSON.stringify(configPatchOf({ email: '', password: '', host: '', port: '', secure: true })), '{"secure":true}');
+  for (const port of ['abc', '0', '65536', '-1', '  ']) {
+    assert.equal(JSON.stringify(configPatchOf({ host: '', port, secure: true })), '{"secure":true}', `port ${JSON.stringify(port)} must be omitted`);
+  }
+
+  // Typed values are sent: text fields trimmed, the authorization code verbatim.
+  assert.equal(
+    JSON.stringify(configPatchOf({
+      email: ' zhangsan@example.com ', password: ' code with space ', host: ' imap.example.com ', port: '1993', secure: false,
+    })),
+    JSON.stringify({ secure: false, email: 'zhangsan@example.com', password: ' code with space ', host: 'imap.example.com', port: 1993 }),
+  );
+
+  // The TLS switch moves a conventional port with it and leaves custom ones alone.
+  assert.equal(portForSecure('993', false), '143');
+  assert.equal(portForSecure('143', true), '993');
+  assert.equal(portForSecure('1993', false), '1993');
+  assert.equal(portForSecure('', true), '');
 });
 
 /* ------------------------------------------------------------------ apply */
