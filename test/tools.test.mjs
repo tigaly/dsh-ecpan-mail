@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { CODES, MailError } from '../src/mail/errors.mjs';
-import { createMailService, createMailTools } from '../src/index.mjs';
+import { MAIL_MAX_RENDER_CHARS, createMailService, createMailTools } from '../src/index.mjs';
 
 const ACCOUNT = Object.freeze({
   version: 1,
@@ -309,4 +309,28 @@ test('工具结果对 model 呈现为文本，且错误码在文本里可见', a
   const content = tool.output.render({}, value);
   assert.deepEqual(content.map((block) => block.type), ['text']);
   assert.match(content[0].text, /MAIL_NOT_CONFIGURED/u);
+});
+
+test('超大结果只截断给 model 的文本，并显式标注截断', async () => {
+  // A real INBOX carries messages around 15 MB; the parsed value stays complete,
+  // but one tool result must not pour that into the model context unmarked.
+  const huge = 'x'.repeat(400 * 1024);
+  const mailbox = createMailbox({
+    async fetchMessage(uid, options) {
+      mailbox.calls.push({ method: 'fetchMessage', uid, options });
+      return { uid, subject: 'huge', text: huge, html: '', attachments: [] };
+    },
+  });
+  const { tools } = makeService({ mailbox });
+  const tool = toolNamed(tools, 'mail_read_message');
+
+  const value = await tool.execute({ uid: 50016222 });
+  assert.equal(value.ok, true);
+  assert.equal(value.message.text.length, huge.length, 'the caller still gets the whole parsed message');
+
+  const [block] = tool.output.render({}, value);
+  assert.equal(block.type, 'text');
+  assert.ok(block.text.length <= MAIL_MAX_RENDER_CHARS + 400, 'the rendered text must be bounded');
+  assert.match(block.text, /rendered result truncated/u);
+  assert.match(block.text, /characters omitted/u);
 });

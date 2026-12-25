@@ -32,6 +32,13 @@ export const DEFAULT_STARTTLS_PORT = 143;
 export const DEFAULT_PORT = DEFAULT_IMPLICIT_TLS_PORT;
 export const DEFAULT_LIMIT = 20;
 export const MAX_LIMIT = 100;
+/**
+ * Upper bound of one rendered tool result. A single message can reach tens of
+ * megabytes, and the rendered content is what enters the model's context, so
+ * the text is cut with an explicit marker rather than silently flooding it. The
+ * returned value itself is untouched: callers still get the parsed message.
+ */
+export const MAIL_MAX_RENDER_CHARS = 256 * 1024;
 export const DEFAULT_IDLE_TIMEOUT_MS = 60_000;
 /** What the authorization code looks like once it has been saved. */
 export const MASKED_PASSWORD = '****';
@@ -828,11 +835,17 @@ function renderToolValue(value) {
   if (value !== null && typeof value === 'object' && value.ok === false) {
     return `${value.code}${value.reason ? `: ${value.reason}` : ''}`;
   }
+  let text;
   try {
-    return JSON.stringify(value);
+    text = JSON.stringify(value);
   } catch {
-    return String(value);
+    text = String(value);
   }
+  if (text.length > MAIL_MAX_RENDER_CHARS) {
+    const omitted = text.length - MAIL_MAX_RENDER_CHARS;
+    return `${text.slice(0, MAIL_MAX_RENDER_CHARS)}\n[ecpan-mail] rendered result truncated: ${omitted} characters omitted. Read one message, narrow the page, or lower the limit for the full content.`;
+  }
+  return text;
 }
 
 function failureOf(error) {
