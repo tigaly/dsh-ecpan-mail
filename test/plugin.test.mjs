@@ -308,7 +308,7 @@ test('没有 storageDomain 时插件仍装载，并在内存里保存账号', as
   assert.equal(config.password, '****');
 });
 
-test('五个工具只注册一次，dispose 后全部撤销', async () => {
+test('六个工具只注册一次，dispose 后全部撤销', async () => {
   const registry = fakeToolRegistry();
   const ctx = fakeContext({ tools: registry });
   await apply(ctx);

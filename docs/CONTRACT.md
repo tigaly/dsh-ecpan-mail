@@ -178,6 +178,7 @@ export function encodeModifiedUtf7(input: string): string
 | `mail_read_message` | `{ uid, folder?, markSeen? }` | `{ message: ParsedMessage, attachments: AttachmentMeta[] }` |
 | `mail_search` | `{ folder?, unseenOnly?, subject?, from?, since?, before?, limit? }` | `{ folder, uids, total }` |
 | `mail_mark_read` | `{ uid, folder?, seen? }` | `{ uid, flags }` |
+| `mail_send` | `{ to, cc?, bcc?, subject?, text?, html? }` | `{ from, to, subject, messageId, accepted, rejected, response }` |
 
 `folder` 省略时用 `INBOX`。
 

@@ -117,7 +117,7 @@ function toolNamed(tools, name) {
   return tool;
 }
 
-test('未配置账号时五个工具全部返回 MAIL_NOT_CONFIGURED', async () => {
+test('未配置账号时六个工具全部返回 MAIL_NOT_CONFIGURED', async () => {
   let factoryCalls = 0;
   const service = createMailService({
     mailboxFactory: async () => {
@@ -128,7 +128,7 @@ test('未配置账号时五个工具全部返回 MAIL_NOT_CONFIGURED', async () 
   });
   const tools = createMailTools(service);
   assert.deepEqual(tools.map((tool) => tool.name), [
-    'mail_list_folders', 'mail_list_messages', 'mail_read_message', 'mail_search', 'mail_mark_read',
+    'mail_list_folders', 'mail_list_messages', 'mail_read_message', 'mail_search', 'mail_mark_read', 'mail_send',
   ]);
 
   const argsByName = {
@@ -137,6 +137,7 @@ test('未配置账号时五个工具全部返回 MAIL_NOT_CONFIGURED', async () 
     mail_read_message: { uid: 7 },
     mail_search: { subject: 'report' },
     mail_mark_read: { uid: 7, seen: true },
+    mail_send: { to: 'someone@example.com', text: 'hello' },
   };
   for (const tool of tools) {
     const value = await tool.execute(argsByName[tool.name]);
@@ -333,4 +334,73 @@ test('超大结果只截断给 model 的文本，并显式标注截断', async (
   assert.ok(block.text.length <= MAIL_MAX_RENDER_CHARS + 400, 'the rendered text must be bounded');
   assert.match(block.text, /rendered result truncated/u);
   assert.match(block.text, /characters omitted/u);
+});
+
+test('mail_send：SMTP 服务器从邮箱域名推导，凭证复用账号记录', async () => {
+  let senderOptions = null;
+  const sent = [];
+  const service = createMailService({
+    mailboxFactory: async () => createMailbox(),
+    smtpSenderFactory: (options) => {
+      senderOptions = options;
+      return {
+        async send(message) {
+          sent.push(message);
+          return { messageId: '<id@cmss.chinamobile.com>', accepted: ['to@example.com'], rejected: [], response: '250 ok' };
+        },
+        close() {},
+      };
+    },
+    store: createStore(ACCOUNT),
+  });
+  const tools = createMailTools(service);
+  const send = toolNamed(tools, 'mail_send');
+
+  const ok = await send.execute({ to: 'to@example.com', subject: 'Hi', text: 'hello' });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.messageId, '<id@cmss.chinamobile.com>');
+  assert.deepEqual(ok.accepted, ['to@example.com']);
+  assert.equal(senderOptions.host, 'smtp.cmss.chinamobile.com', 'SMTP host must be derived from the address domain');
+  assert.equal(senderOptions.port, 465);
+  assert.equal(senderOptions.secure, true);
+  assert.equal(senderOptions.user, ACCOUNT.email);
+  assert.equal(senderOptions.password, ACCOUNT.password, 'the saved authorization code is reused');
+  assert.deepEqual(sent[0].to, ['to@example.com']);
+  assert.equal(sent[0].subject, 'Hi');
+  assert.equal(sent[0].text, 'hello');
+});
+
+test('mail_send：参数校验与错误映射', async () => {
+  let sendCalled = 0;
+  const service = createMailService({
+    mailboxFactory: async () => createMailbox(),
+    smtpSenderFactory: () => ({
+      async send() {
+        sendCalled += 1;
+        throw new MailError('MAIL_AUTH_FAILED', 'auth failed');
+      },
+      close() {},
+    }),
+    store: createStore(ACCOUNT),
+  });
+  const send = toolNamed(createMailTools(service), 'mail_send');
+
+  for (const [args, label] of [
+    [{}, 'missing to'],
+    [{ to: 'not-an-address', text: 'hi' }, 'invalid to'],
+    [{ to: 'to@example.com' }, 'neither text nor html'],
+    [{ to: ['a@b.c', 'bad'], text: 'hi' }, 'invalid among several recipients'],
+    [{ to: 'to@example.com', text: 'hi', bogus: 1 }, 'unknown field'],
+    [{ to: 'to@example.com', text: '' }, 'empty text'],
+  ]) {
+    const value = await send.execute(args);
+    assert.equal(value.ok, false, `${label}: must fail`);
+    assert.equal(value.code, 'MAIL_INVALID_ARGUMENT', `${label}: must be MAIL_INVALID_ARGUMENT`);
+  }
+  assert.equal(sendCalled, 0, 'invalid arguments must not reach the SMTP transport');
+
+  const authFail = await send.execute({ to: 'to@example.com', text: 'hello' });
+  assert.equal(authFail.ok, false);
+  assert.equal(authFail.code, 'MAIL_AUTH_FAILED', 'SMTP auth failure maps onto the stable code');
+  assert.equal(sendCalled, 1);
 });

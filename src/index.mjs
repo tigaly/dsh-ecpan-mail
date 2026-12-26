@@ -20,6 +20,7 @@
  */
 
 import { CODES, MailError, asMailError, fail, redact } from './mail/errors.mjs';
+import { DEFAULT_SMTP_PORT, createSmtpSender, smtpHostFor } from './mail/smtp.mjs';
 
 export const name = 'ecpan-mail';
 
@@ -72,6 +73,7 @@ export const MAIL_TOOL_NAMES = Object.freeze([
   'mail_read_message',
   'mail_search',
   'mail_mark_read',
+  'mail_send',
 ]);
 
 const REMOTE_METHOD_DESCRIPTOR = '@deepseek-ai/dsh-typert-protocol/remote-methods';
@@ -518,6 +520,48 @@ function optionalText(value, label) {
   return trimmed;
 }
 
+/** A mail body: unlike a header line it may contain newlines and be long. */
+function boundedBody(value, label, max) {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') throw invalidArgument(`${label} must be a string`);
+  if (value.length === 0) throw invalidArgument(`${label} must not be empty`);
+  if (value.length > max) throw invalidArgument(`${label} must be at most ${max} characters`);
+  return value;
+}
+
+function normalizeRecipients(value, label, required) {
+  if (value === undefined || value === null) {
+    if (required) throw invalidArgument(`${label} is required`);
+    return undefined;
+  }
+  const list = Array.isArray(value) ? value : [value];
+  if (list.length === 0) throw invalidArgument(`${label} must not be empty`);
+  if (list.length > 50) throw invalidArgument(`${label} accepts at most 50 addresses`);
+  const out = [];
+  for (const item of list) {
+    if (typeof item !== 'string') throw invalidArgument(`${label} entries must be strings`);
+    const trimmed = item.trim();
+    if (trimmed.length === 0 || trimmed.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(trimmed)) {
+      throw invalidArgument(`${label} contains an invalid address`);
+    }
+    out.push(trimmed);
+  }
+  return out;
+}
+
+function normalizeSendArgs(input) {
+  const args = asObject(input, 'mail_send');
+  validateKeys(args, ['to', 'cc', 'bcc', 'subject', 'text', 'html'], 'mail_send');
+  const to = normalizeRecipients(args.to, 'to', true);
+  const cc = normalizeRecipients(args.cc, 'cc', false);
+  const bcc = normalizeRecipients(args.bcc, 'bcc', false);
+  const subject = optionalText(args.subject, 'subject') ?? '';
+  const text = boundedBody(args.text, 'text', 4_000_000);
+  const html = boundedBody(args.html, 'html', 4_000_000);
+  if (text === undefined && html === undefined) throw invalidArgument('mail_send needs text or html');
+  return { to, cc, bcc, subject, text, html };
+}
+
 /**
  * The mailbox shell.
  *
@@ -532,6 +576,7 @@ function optionalText(value, label) {
 export function createMailService(options = {}) {
   const {
     mailboxFactory,
+    smtpSenderFactory = createSmtpSender,
     store,
     logger,
     setTimer = (callback, delay) => setTimeout(callback, delay),
@@ -832,6 +877,42 @@ export function createMailService(options = {}) {
     );
   }
 
+  async function sendMessage(input) {
+    const args = normalizeSendArgs(input);
+    const current = await loadAccount();
+    if (current === null || current === undefined) {
+      throw fail(CODES.NOT_CONFIGURED, 'no mailbox is configured');
+    }
+    const smtpHost = smtpHostFor(current.email);
+    if (smtpHost === '') {
+      throw fail(CODES.NOT_CONFIGURED, 'the mailbox address has no domain to derive an SMTP server from');
+    }
+    // Same account record as IMAP: the authorization code covers SMTP too.
+    // No IMAP connection is touched, so a send never disturbs the idle timer.
+    const sender = smtpSenderFactory({
+      host: smtpHost,
+      port: DEFAULT_SMTP_PORT,
+      secure: true,
+      user: current.email,
+      password: current.password,
+      connectTimeoutMs: 20_000,
+      commandTimeoutMs: DEFAULT_COMMAND_TIMEOUT_MS,
+    });
+    try {
+      const result = await sender.send({
+        to: args.to,
+        ...(args.cc === undefined ? {} : { cc: args.cc }),
+        ...(args.bcc === undefined ? {} : { bcc: args.bcc }),
+        subject: args.subject,
+        ...(args.text === undefined ? {} : { text: args.text }),
+        ...(args.html === undefined ? {} : { html: args.html }),
+      });
+      return { from: current.email, to: args.to, subject: args.subject, ...result };
+    } finally {
+      sender.close();
+    }
+  }
+
   async function close() {
     if (closed) return;
     closed = true;
@@ -851,6 +932,7 @@ export function createMailService(options = {}) {
     readMessage,
     search,
     markRead,
+    sendMessage,
     close,
     get connectionState() {
       return connection === null ? 'idle' : 'connected';
@@ -936,6 +1018,26 @@ const MARK_READ_PARAMETERS = Object.freeze({
   additionalProperties: false,
 });
 
+const SEND_PARAMETERS = Object.freeze({
+  type: 'object',
+  properties: {
+    to: {
+      oneOf: [
+        { type: 'string', description: 'One recipient address.' },
+        { type: 'array', items: { type: 'string' }, description: 'Several recipient addresses (max 50).' },
+      ],
+      description: 'Recipients. Sent through the same mailbox the plugin reads: the authorization code covers SMTP too.',
+    },
+    cc: { type: 'array', items: { type: 'string' }, description: 'Carbon-copy addresses (max 50).' },
+    bcc: { type: 'array', items: { type: 'string' }, description: 'Blind carbon-copy addresses (max 50).' },
+    subject: { type: 'string', description: 'Subject line; may be empty, at most 998 characters.' },
+    text: { type: 'string', description: 'Plain-text body. At least one of text or html is required.' },
+    html: { type: 'string', description: 'HTML body. At least one of text or html is required.' },
+  },
+  required: ['to'],
+  additionalProperties: false,
+});
+
 function defineTool(toolName, description, parameters, operation) {
   return {
     name: toolName,
@@ -1004,6 +1106,12 @@ export function createMailTools(service) {
       'Mark one message read or unread.',
       MARK_READ_PARAMETERS,
       (args) => service.markRead(args),
+    ),
+    defineTool(
+      'mail_send',
+      'Send an email through the configured mailbox over SMTP. The From address is the configured mailbox and its authorization code is reused, so no extra credentials are needed; at least one of text or html is required.',
+      SEND_PARAMETERS,
+      (args) => service.sendMessage(args),
     ),
   ];
 }

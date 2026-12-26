@@ -137,7 +137,7 @@ for (const helper of ['createMailService', 'createMailAccountStore', 'createMail
   assert.equal(typeof host[helper], 'function', `the Host artifact must export ${helper}()`);
 }
 assert.deepEqual([...host.MAIL_TOOL_NAMES], [
-  'mail_list_folders', 'mail_list_messages', 'mail_read_message', 'mail_search', 'mail_mark_read',
+  'mail_list_folders', 'mail_list_messages', 'mail_read_message', 'mail_search', 'mail_mark_read', 'mail_send',
 ]);
 assert.deepEqual([...host.MAIL_REMOTE_METHODS], ['get', 'save', 'clear', 'status', 'probe']);
 
@@ -150,7 +150,9 @@ const service = host.createMailService({
   store: { async load() { return undefined; }, async save() {}, async clear() {} },
 });
 for (const tool of host.createMailTools(service)) {
-  const args = tool.name === 'mail_read_message' || tool.name === 'mail_mark_read' ? { uid: 1 } : {};
+  const args = tool.name === 'mail_read_message' || tool.name === 'mail_mark_read'
+    ? { uid: 1 }
+    : tool.name === 'mail_send' ? { to: 'someone@example.com', text: 'hello' } : {};
   const value = await tool.execute(args);
   assert.equal(value?.ok, false, `${tool.name} must not succeed without a configured mailbox`);
   assert.equal(value?.code, 'MAIL_NOT_CONFIGURED', `${tool.name} must report MAIL_NOT_CONFIGURED`);
@@ -161,8 +163,10 @@ for (const tool of host.createMailTools(service)) {
 const clientFile = join(root, 'lib', 'client.js');
 const clientText = await readFile(clientFile, 'utf8');
 assert.ok(clientText.includes('window.__ModuleLoader__.load'), 'lib/client.js must use the Web shell module loader');
-assert.ok(clientText.includes('plugins.bundle.config'),
-  'the panel must register on the plugin detail page slot plugins.bundle.config');
+assert.ok(clientText.includes('sidebar.panellist'),
+  'the mailbox page must register a left-navigation row');
+assert.ok(clientText.includes('main'),
+  'the mailbox page must register its main-region cell');
 assert.ok(!clientText.includes('ecpan-cloud.'),
   'mail is independent: the panel must not parasitise a Cloud Space sub-slot');
 assert.ok(!/node:(?:fs|path|crypto|os|url)/u.test(clientText), 'the Client artifact must stay browser-safe');

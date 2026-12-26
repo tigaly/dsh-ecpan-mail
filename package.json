@@ -1,6 +1,6 @@
 {
   "name": "@tigaly/dsh-ecpan-mail",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "description": "Mail (IMAP) access for DeepSeek Harness: list folders and messages, read bodies and attachments, search, and toggle read state for a configured mailbox.",
   "repository": {
@@ -53,7 +53,8 @@
   "license": "MIT",
   "dependencies": {
     "imapflow": "^2.15.2",
-    "mailparser": "^3.15.10"
+    "mailparser": "^3.15.10",
+    "nodemailer": "^11.2.0"
   },
   "devDependencies": {
     "hoodiecrow-imap": "^3.3.1"

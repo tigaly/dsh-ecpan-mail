@@ -35,6 +35,7 @@ pnpm --dir $env:DSH_HOME\profiles\desktop add @tigaly/dsh-ecpan-mail
 | `mail_read_message` | 读一封邮件的正文与附件清单 |
 | `mail_search` | 按主题、发件人、时间搜索 |
 | `mail_mark_read` | 标记已读 / 未读 |
+| `mail_send` | 发邮件（SMTP，复用同一账号与授权码） |
 
 ## 安全边界
 
