@@ -11,6 +11,7 @@ import nodemailer from 'nodemailer';
 import { CODES, fail, redact } from './errors.mjs';
 
 export const DEFAULT_SMTP_PORT = 465;
+export const DEFAULT_SMTP_STARTTLS_PORT = 587;
 
 /**
  * Derive the SMTP host from the mail address (`smtp.<domain>`), mirroring the

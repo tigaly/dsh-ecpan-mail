@@ -167,7 +167,7 @@ export function encodeModifiedUtf7(input: string): string
 3. 注册工具（见 §6）。
 4. 暴露 `ctx.ecpanMail` 服务给面板与工具共用。
 
-`src/client/`（Client 侧）职责：在**自己的插件详情页** `plugins.bundle.config`（key 为本包名）注册配置面板。邮件能力独立于云空间三件套，因此**不寄生于** `ecpan-cloud.*` 子槽位，单独安装本插件即可配置。
+`src/client/`（Client 侧）职责：在**左侧导航**注册「邮箱」入口（`main` + `sidebar.panellist` 槽位，与云空间页同形），点击进入独立的邮箱配置页。邮件能力独立于云空间三件套，因此**不寄生于** `ecpan-cloud.*` 子槽位，单独安装本插件即可配置。
 
 ## 6. 工具
 

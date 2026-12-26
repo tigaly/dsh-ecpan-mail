@@ -19,6 +19,9 @@ const CONFIG = () => z.object({
   host: z.string(),
   port: z.number(),
   secure: z.boolean(),
+  smtpHost: z.string(),
+  smtpPort: z.number(),
+  smtpSecure: z.boolean(),
 });
 
 const CONFIG_PATCH = () => z.object({
@@ -27,6 +30,9 @@ const CONFIG_PATCH = () => z.object({
   host: z.string(),
   port: z.number(),
   secure: z.boolean(),
+  smtpHost: z.string(),
+  smtpPort: z.number(),
+  smtpSecure: z.boolean(),
 }).partial();
 
 const STATUS = () => z.object({

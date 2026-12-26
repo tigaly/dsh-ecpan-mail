@@ -24,6 +24,9 @@ export function formOf(config) {
     host: typeof config?.host === 'string' ? config.host : '',
     port: Number.isInteger(config?.port) ? String(config.port) : '',
     secure: config?.secure !== false,
+    smtpHost: typeof config?.smtpHost === 'string' ? config.smtpHost : '',
+    smtpPort: Number.isInteger(config?.smtpPort) ? String(config.smtpPort) : '',
+    smtpSecure: config?.smtpSecure !== false,
   };
 }
 
@@ -39,7 +42,7 @@ export function formOf(config) {
  * @returns {object} configuration patch for the Remote `save` endpoint.
  */
 export function configPatchOf(form) {
-  const patch = { secure: form?.secure === true };
+  const patch = { secure: form?.secure === true, smtpSecure: form?.smtpSecure === true };
   const email = typeof form?.email === 'string' ? form.email.trim() : '';
   if (email !== '') patch.email = email;
   const password = typeof form?.password === 'string' ? form.password : '';
@@ -48,6 +51,10 @@ export function configPatchOf(form) {
   if (host !== '') patch.host = host;
   const port = Number(String(form?.port ?? '').trim());
   if (Number.isInteger(port) && port >= 1 && port <= 65535) patch.port = port;
+  const smtpHost = typeof form?.smtpHost === 'string' ? form.smtpHost.trim() : '';
+  if (smtpHost !== '') patch.smtpHost = smtpHost;
+  const smtpPort = Number(String(form?.smtpPort ?? '').trim());
+  if (Number.isInteger(smtpPort) && smtpPort >= 1 && smtpPort <= 65535) patch.smtpPort = smtpPort;
   return patch;
 }
 
@@ -61,5 +68,15 @@ export function configPatchOf(form) {
 export function portForSecure(port, secure) {
   if (port === '993' && secure === false) return '143';
   if (port === '143' && secure === true) return '993';
+  return port;
+}
+
+/**
+ * The SMTP port to show after flipping its TLS switch, mirroring portForSecure:
+ * only the conventional 465 / 587 pair is adjusted, a custom port is left alone.
+ */
+export function smtpPortForSecure(port, secure) {
+  if (port === '465' && secure === false) return '587';
+  if (port === '587' && secure === true) return '465';
   return port;
 }

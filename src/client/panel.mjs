@@ -9,7 +9,7 @@
  */
 
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { configPatchOf, formOf, portForSecure } from './form.mjs';
+import { configPatchOf, formOf, portForSecure, smtpPortForSecure } from './form.mjs';
 import { translator } from './locales.mjs';
 
 const styles = `
@@ -144,6 +144,12 @@ export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteM
     setForm((current) => ({ ...current, secure, port: portForSecure(current.port, secure) }));
   };
 
+  /** Same convention for SMTP: 465 <-> 587 only when the port is one of them. */
+  const toggleSmtpSecure = (event) => {
+    const secure = event.target.checked;
+    setForm((current) => ({ ...current, smtpSecure: secure, smtpPort: smtpPortForSecure(current.smtpPort, secure) }));
+  };
+
   const save = useCallback(async () => {
     if (!mailbox || busy) return;
     setBusy('save');
@@ -213,6 +219,7 @@ export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteM
   // blank, so the placeholder shows exactly that.
   const typedDomain = form.email.includes('@') ? form.email.slice(form.email.lastIndexOf('@') + 1).trim() : '';
   const hostPlaceholder = typedDomain === '' ? 'imap.example.com' : `imap.${typedDomain}`;
+  const smtpHostPlaceholder = typedDomain === '' ? 'smtp.example.com' : `smtp.${typedDomain}`;
 
   return h('section', { className: 'ecpan-mail', 'data-testid': 'ecpan-mail-panel' },
     h('style', null, styles),
@@ -297,7 +304,45 @@ export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteM
           'data-testid': 'mail-secure',
           onChange: toggleSecure,
         }),
-        h('span', { className: 'ecpan-mail__hint' }, t('secureLabel')))),
+        h('span', { className: 'ecpan-mail__hint' }, t('secureLabel'))),
+
+      h('div', { className: 'ecpan-mail__row' },
+        h('label', { className: 'ecpan-mail__field' },
+          h('span', { className: 'ecpan-mail__label' }, t('smtpHostLabel')),
+          h('input', {
+            className: 'ecpan-mail__input',
+            type: 'text',
+            autoComplete: 'off',
+            value: form.smtpHost,
+            placeholder: smtpHostPlaceholder,
+            disabled,
+            'data-testid': 'mail-smtp-host',
+            onChange: update('smtpHost'),
+          }),
+          h('span', { className: 'ecpan-mail__hint' }, t('smtpHostHint'))),
+        h('label', { className: 'ecpan-mail__field ecpan-mail__field--port' },
+          h('span', { className: 'ecpan-mail__label' }, t('smtpPortLabel')),
+          h('input', {
+            className: 'ecpan-mail__input',
+            type: 'number',
+            inputMode: 'numeric',
+            min: 1,
+            max: 65535,
+            value: form.smtpPort,
+            disabled,
+            'data-testid': 'mail-smtp-port',
+            onChange: update('smtpPort'),
+          }))),
+
+      h('label', { className: 'ecpan-mail__toggle' },
+        h('input', {
+          type: 'checkbox',
+          checked: form.smtpSecure,
+          disabled,
+          'data-testid': 'mail-smtp-secure',
+          onChange: toggleSmtpSecure,
+        }),
+        h('span', { className: 'ecpan-mail__hint' }, t('smtpSecureLabel')))),
 
     h('div', { className: 'ecpan-mail__actions' },
       h('button', {

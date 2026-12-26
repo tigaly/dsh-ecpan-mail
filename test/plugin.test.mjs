@@ -14,7 +14,7 @@ import {
   maskMailAddress,
   publicMailConfig,
 } from '../src/index.mjs';
-import { configPatchOf, formOf, portForSecure } from '../src/client/form.mjs';
+import { configPatchOf, formOf, portForSecure, smtpPortForSecure } from '../src/client/form.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -205,37 +205,55 @@ test('授权码与邮箱地址有稳定的掩码形式', () => {
 test('面板表单：掩码不回填、空白字段不发送、端口与 TLS 成对换算', () => {
   // Nothing secret ever enters an input: a save therefore cannot write `****`
   // (or the masked address) back over the saved values.
-  assert.deepEqual(formOf(null), { email: '', password: '', host: '', port: '', secure: true });
+  assert.deepEqual(formOf(null), { email: '', password: '', host: '', port: '', secure: true, smtpHost: '', smtpPort: '', smtpSecure: true });
   const form = formOf({
     email: 'li***@example.com',
     password: '****',
     host: 'imap.example.com',
     port: 1993,
     secure: false,
+    smtpHost: 'smtp.example.com',
+    smtpPort: 587,
+    smtpSecure: false,
   });
   assert.equal(form.email, '');
   assert.equal(form.password, '');
   assert.equal(form.host, 'imap.example.com');
   assert.equal(form.port, '1993');
   assert.equal(form.secure, false);
+  assert.equal(form.smtpHost, 'smtp.example.com');
+  assert.equal(form.smtpPort, '587');
+  assert.equal(form.smtpSecure, false);
   assert.equal(
     JSON.stringify(configPatchOf(form)),
-    '{"secure":false,"host":"imap.example.com","port":1993}',
+    '{"secure":false,"smtpSecure":false,"host":"imap.example.com","port":1993,"smtpHost":"smtp.example.com","smtpPort":587}',
     'an untouched address and code must be omitted, never sent as a mask',
   );
 
   // Blank / unusable values fall back to the Host's keep-or-derive behaviour.
-  assert.equal(JSON.stringify(configPatchOf({ email: '', password: '', host: '', port: '', secure: true })), '{"secure":true}');
+  assert.equal(JSON.stringify(configPatchOf({ email: '', password: '', host: '', port: '', secure: true, smtpSecure: true })), '{"secure":true,"smtpSecure":true}');
   for (const port of ['abc', '0', '65536', '-1', '  ']) {
-    assert.equal(JSON.stringify(configPatchOf({ host: '', port, secure: true })), '{"secure":true}', `port ${JSON.stringify(port)} must be omitted`);
+    assert.equal(JSON.stringify(configPatchOf({ host: '', port, secure: true, smtpSecure: true })), '{"secure":true,"smtpSecure":true}', `port ${JSON.stringify(port)} must be omitted`);
+  }
+  // The SMTP port must obey the same rule and be omitted when unusable.
+  assert.equal(
+    JSON.stringify(configPatchOf({ host: '', smtpHost: ' smtp.example.com ', smtpPort: '587', smtpSecure: false })),
+    '{"secure":false,"smtpSecure":false,"smtpHost":"smtp.example.com","smtpPort":587}',
+  );
+  for (const smtpPort of ['abc', '0', '65536', '-1', '  ']) {
+    assert.equal(
+      JSON.stringify(configPatchOf({ host: '', smtpSecure: true, smtpPort })),
+      '{"secure":false,"smtpSecure":true}',
+      `smtpPort ${JSON.stringify(smtpPort)} must be omitted`,
+    );
   }
 
   // Typed values are sent: text fields trimmed, the authorization code verbatim.
   assert.equal(
     JSON.stringify(configPatchOf({
-      email: ' zhangsan@example.com ', password: ' code with space ', host: ' imap.example.com ', port: '1993', secure: false,
+      email: ' zhangsan@example.com ', password: ' code with space ', host: ' imap.example.com ', port: '1993', secure: false, smtpSecure: true,
     })),
-    JSON.stringify({ secure: false, email: 'zhangsan@example.com', password: ' code with space ', host: 'imap.example.com', port: 1993 }),
+    JSON.stringify({ secure: false, smtpSecure: true, email: 'zhangsan@example.com', password: ' code with space ', host: 'imap.example.com', port: 1993 }),
   );
 
   // The TLS switch moves a conventional port with it and leaves custom ones alone.
@@ -243,6 +261,12 @@ test('面板表单：掩码不回填、空白字段不发送、端口与 TLS 成
   assert.equal(portForSecure('143', true), '993');
   assert.equal(portForSecure('1993', false), '1993');
   assert.equal(portForSecure('', true), '');
+
+  // Same rule for SMTP: 465 <-> 587 only for the conventional pair.
+  assert.equal(smtpPortForSecure('465', false), '587');
+  assert.equal(smtpPortForSecure('587', true), '465');
+  assert.equal(smtpPortForSecure('2525', false), '2525');
+  assert.equal(smtpPortForSecure('', true), '');
 });
 
 /* ------------------------------------------------------------------ apply */
@@ -595,4 +619,72 @@ test('Remote 挂载失败时导航入口仍在，页面降级为"Host 未暴露�
   );
   const pageText = JSON.stringify(main.component({ locale: 'zh', remote: {}, mounted: false }));
   assert.match(pageText, /邮箱/u, 'the page shell still renders around the degraded panel');
+});
+
+test('SMTP 配置：缺省按域名推导，显式值生效，sendMessage 用配置值', async () => {
+  let options = null;
+  let row = null;
+  const store = {
+    async load() { return row; },
+    async save(record) { row = record; },
+    async clear() { row = null; },
+  };
+  const service = createMailService({
+    mailboxFactory: async () => createMailbox(),
+    smtpSenderFactory: (o) => {
+      options = o;
+      return { async send() { return { messageId: 'x', accepted: ['t@e.com'], rejected: [], response: '250' }; }, close() {} };
+    },
+    store,
+  });
+
+  // 首次保存：没给 SMTP → 按域名推导
+  const first = await service.saveConfig({ email: 'alice@example.com', password: 'code' });
+  assert.equal(first.smtpHost, 'smtp.example.com');
+  assert.equal(first.smtpPort, 465);
+  assert.equal(first.smtpSecure, true);
+  assert.equal(row.smtpHost, 'smtp.example.com');
+
+  // 显式配置 SMTP 服务器 / 端口 / TLS
+  const second = await service.saveConfig({ smtpHost: 'relay.example.org', smtpPort: 587, smtpSecure: false });
+  assert.equal(second.smtpHost, 'relay.example.org');
+  assert.equal(second.smtpPort, 587);
+  assert.equal(second.smtpSecure, false);
+
+  // sendMessage 用保存的 SMTP 配置
+  await service.sendMessage({ to: 'x@y.com', text: 'hi' });
+  assert.equal(options.host, 'relay.example.org');
+  assert.equal(options.port, 587);
+  assert.equal(options.secure, false);
+  assert.equal(options.user, 'alice@example.com');
+
+  // 换邮箱地址 → SMTP 服务器跟着重新推导
+  const third = await service.saveConfig({ email: 'bob@other.org' });
+  assert.equal(third.smtpHost, 'smtp.other.org');
+  assert.equal(third.smtpPort, 587, 'the inherited TLS switch still decides the port');
+
+  await service.close();
+});
+
+test('旧记录（无 smtp 字段）向后兼容：host 空串、端口 465、TLS 开，发送时回退推导', async () => {
+  const { parseMailAccountRecord } = await import('../src/index.mjs');
+  const old = parseMailAccountRecord({ version: 1, email: 'a@example.com', password: 'c', host: 'imap.example.com', port: 993, secure: true, updatedAt: null });
+  assert.equal(old.smtpHost, '');
+  assert.equal(old.smtpPort, 465);
+  assert.equal(old.smtpSecure, true);
+
+  let options = null;
+  const service = createMailService({
+    mailboxFactory: async () => createMailbox(),
+    smtpSenderFactory: (o) => {
+      options = o;
+      return { async send() { return { messageId: 'x', accepted: ['t@e.com'], rejected: [], response: '250' }; }, close() {} };
+    },
+    store: { async load() { return old; }, async save() {}, async clear() {} },
+  });
+  await service.sendMessage({ to: 'x@y.com', text: 'hi' });
+  assert.equal(options.host, 'smtp.example.com', 'empty smtpHost falls back to smtp.<domain>');
+  assert.equal(options.port, 465);
+  assert.equal(options.secure, true);
+  await service.close();
 });
