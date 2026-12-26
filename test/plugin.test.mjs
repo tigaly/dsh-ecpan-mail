@@ -10,6 +10,7 @@ import {
   MAIL_REMOTE_METHODS,
   MAIL_TOOL_NAMES,
   apply,
+  createMailAccountStore,
   createMailService,
   maskMailAddress,
   publicMailConfig,
@@ -686,5 +687,40 @@ test('旧记录（无 smtp 字段）向后兼容：host 空串、端口 465、TL
   assert.equal(options.host, 'smtp.example.com', 'empty smtpHost falls back to smtp.<domain>');
   assert.equal(options.port, 465);
   assert.equal(options.secure, true);
+  await service.close();
+});
+
+test('回归：旧记录（无 smtp*）经真实 store 保存仍成功', async () => {
+  const storage = fakeStorageDomain();
+  const opened = await storage.open({ name: 'ecpan_mail', tables: { account: {} } });
+  await opened.table('account').put('account', {
+    version: 1, email: 'old@example.com', password: 'old-code',
+    host: 'imap.example.com', port: 993, secure: true, updatedAt: null,
+  });
+
+  // The real store validates through parseMailAccountRecord on save; the fake
+  // store used by other tests does not, which is how this bug slipped through.
+  const store = createMailAccountStore({ storageDomain: storage });
+  const service = createMailService({ mailboxFactory: async () => createMailbox(), store });
+
+  const before = await service.getConfig();
+  assert.equal(before.configured, true);
+  assert.equal(before.smtpHost, '', 'a legacy record reads its smtpHost as empty');
+
+  // Change only the authorization code: this must not fail on the empty smtpHost.
+  const saved = await service.saveConfig({ password: 'new-code' });
+  assert.equal(saved.smtpHost, 'smtp.example.com', 'empty smtpHost must re-derive on save');
+  assert.equal(saved.smtpPort, 465);
+  assert.equal(saved.smtpSecure, true);
+
+  // Turning TLS off without naming a server must also work.
+  const second = await service.saveConfig({ smtpSecure: false, smtpPort: 587 });
+  assert.equal(second.smtpSecure, false);
+  assert.equal(second.smtpPort, 587);
+
+  const row = storage.rowsFor('ecpan_mail').get('account');
+  assert.equal(row.smtpHost, 'smtp.example.com');
+  assert.equal(row.password, 'new-code');
+
   await service.close();
 });
