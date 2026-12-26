@@ -48,7 +48,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "node scripts/check.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "node scripts/require-accept.mjs"
   },
   "license": "MIT",
   "dependencies": {
