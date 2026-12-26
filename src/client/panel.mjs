@@ -200,9 +200,6 @@ export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteM
   if (!mailbox) {
     return h('section', { className: 'ecpan-mail', 'data-testid': 'ecpan-mail-panel' },
       h('style', null, styles),
-      h('div', { className: 'ecpan-mail__intro' },
-        h('h4', { className: 'ecpan-mail__title' }, t('title')),
-        h('p', { className: 'ecpan-mail__copy' }, t('description'))),
       h('div', { className: 'ecpan-mail__notice', 'data-tone': 'warning' },
         h('strong', { className: 'ecpan-mail__notice-title' }, t('remoteMissingTitle')),
         h('p', { className: 'ecpan-mail__hint' }, t('remoteMissingBody'))));
@@ -219,10 +216,6 @@ export function MailConfigPanel({ t: suppliedT, locale, remote, mounted: remoteM
 
   return h('section', { className: 'ecpan-mail', 'data-testid': 'ecpan-mail-panel' },
     h('style', null, styles),
-    h('div', { className: 'ecpan-mail__intro' },
-      h('h4', { className: 'ecpan-mail__title' }, t('title')),
-      h('p', { className: 'ecpan-mail__copy' }, t('description'))),
-
     h('div', { className: 'ecpan-mail__status' },
       h('span', { className: 'ecpan-mail__badge', 'data-tone': configured ? 'ok' : undefined },
         configured ? t('configured') : t('notConfigured')),
