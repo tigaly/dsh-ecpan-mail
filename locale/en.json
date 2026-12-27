@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Cloud Space mail",
-    "description": "Reads folders, message bodies and attachments from a configured mailbox over IMAP, with search and read-state control. Configured on the Mailbox page in the left navigation; mail is independent of the Cloud Space bundle.",
+    "description": "Reads folders, message bodies and attachments from a configured mailbox over IMAP, with search and read-state control. Configured on the Cloud Space mail bundle's own Settings page under Plugins; mail is independent of the Cloud Space bundle.",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -1,5 +1,6 @@
 /**
- * The mailbox configuration form rendered inside the Cloud Space page.
+ * The mailbox configuration form rendered on this bundle's own page in the
+ * Plugins page (`plugins.bundle.config`, keyed by the bundle package name).
  *
  * It receives the already-authorised `remote.ecpanMail` namespace through the
  * slot's `inject` props, so nothing here reads `ctx` at all. The saved address

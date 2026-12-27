@@ -526,9 +526,9 @@ async function loadClientArtifact() {
   };
 }
 
-/** Build a ctx whose `inject` answers both the nested Remote and the layout service. */
-function clientCtx({ registrations, warnings = [], remoteApi = { get: async () => ({ ok: true, value: {} }) }, mountFails = false }) {
-  const pageSlots = {
+/** Build a ctx with a recording slot registry so the tests can inspect the registration. */
+function nativeConfigCtx({ registrations = [], injections = [], warnings = [], remoteApi = { get: async () => ({ ok: true, value: {} }) } } = {}) {
+  const slots = {
     inject(name, factory) { factory(); return () => {}; },
     register(options, component) { registrations.push({ options, component }); return () => {}; },
   };
@@ -539,30 +539,31 @@ function clientCtx({ registrations, warnings = [], remoteApi = { get: async () =
     effect(factory) { factory(); return () => {}; },
     remote: {
       async $mount(info) {
-        if (mountFails) throw new Error('no gateway');
         ctx.mountedInfo = info;
         ctx.remote.ecpanMail = remoteApi;
         return () => {};
       },
     },
-    slots: { inject() { throw new Error('the client must not register on a top-level slot directly'); } },
+    slots,
     async inject(names, callback) {
+      injections.push(names);
       const scoped = Object.create(ctx);
       scoped.get = (name) => (name === 'remote.ecpanMail' ? remoteApi : undefined);
-      if (names.includes('layout')) scoped.slots = pageSlots;
       await callback(scoped);
     },
   };
   return ctx;
 }
 
-test('配置入口在左侧导航（main + sidebar.panellist），不再寄居插件详情页', async () => {
+test('配置面板注册在本包详情页原生配置位 plugins.bundle.config（key=包名），不占左侧导航', async () => {
   const { source, id, module } = await loadClientArtifact();
   assert.equal(id, '@tigaly/dsh-ecpan-mail');
   assert.deepEqual([...module.inject], ['remote', 'slots', 'locale']);
+  assert.ok(source.includes('plugins.bundle.config'), 'the panel must register on the bundle config slot');
+  assert.ok(!source.includes('sidebar.panellist'), 'mail must not occupy the left navigation');
   assert.ok(!source.includes('ecpan-cloud.'), 'mail must not depend on a Cloud Space sub-slot');
-  assert.equal(module.MAIL_PAGE_ID, 'ecpan-mail', 'the sidebar row id and the main key must be one literal');
-  assert.equal(module.MAIL_PAGE_ORDER, 13);
+  assert.equal(module.MAIL_CONFIG_SLOT, 'plugins.bundle.config');
+  assert.equal(module.MAIL_CONFIG_KEY, '@tigaly/dsh-ecpan-mail', 'the keyed slot key must be the package name');
   // The Client Remote must mirror the Host methods, or a panel call would reach
   // a method the Gateway never resolves.
   assert.equal(
@@ -571,55 +572,72 @@ test('配置入口在左侧导航（main + sidebar.panellist），不再寄居�
   );
 
   const registrations = [];
-  const ctx = clientCtx({ registrations });
+  const injections = [];
+  const remoteApi = { get: async () => ({ ok: true, value: {} }) };
+  const ctx = nativeConfigCtx({ registrations, injections, remoteApi });
   await module.apply(ctx);
 
   assert.equal(ctx.dictionary.namespace, 'ecpanMail');
-  const names = registrations.map((r) => r.options.name);
-  assert.ok(names.includes('main'), 'the page must register on main');
-  assert.ok(names.includes('sidebar.panellist'), 'the sidebar row must register');
-  assert.ok(!names.includes('plugins.bundle.config'), 'nothing may register on the plugin detail page');
+  assert.deepEqual(ctx.dictionary.dictionaries.en && ctx.dictionary.dictionaries.zh ? ['en', 'zh'] : [], ['en', 'zh']);
+  // The artifact runs in its own VM realm, so compare plain JSON instead of
+  // prototypes: arrays created there have a different Array.prototype.
+  assert.equal(JSON.stringify(injections), JSON.stringify([['remote.ecpanMail', 'slots']]));
+  assert.equal(registrations.length, 1, 'exactly one panel must register');
+  const registration = registrations[0];
+  assert.equal(registration.options.name, 'plugins.bundle.config');
+  assert.equal(registration.options.key, '@tigaly/dsh-ecpan-mail');
+  assert.equal(registration.options.locale, 'ecpanMail');
+  assert.equal(registration.options.inject().mounted, true);
+  assert.equal(registration.options.inject().remote.ecpanMail, remoteApi);
 
-  const main = registrations.find((r) => r.options.name === 'main');
-  assert.equal(main.options.key, 'ecpan-mail');
-  assert.equal(main.options.locale, 'ecpanMail');
-
-  const sidebar = registrations.find((r) => r.options.name === 'sidebar.panellist');
-  assert.equal(sidebar.options.id, 'ecpan-mail', 'a row whose id differs from the main key would open an empty region');
-  assert.equal(sidebar.options.order, 13);
-  assert.equal(typeof sidebar.options.label, 'function');
-  assert.match(JSON.stringify(sidebar.options.label()), /邮箱/u);
-  assert.equal(typeof sidebar.component, 'function', 'the row needs its own glyph component');
-
-  // The page renders the form, and the panel never reads ctx.remote itself.
-  const text = JSON.stringify(main.component({ locale: 'zh', remote: {}, mounted: true }));
+  // The panel renders bilingual copy and never reads ctx.remote itself.
+  const element = registration.component({ ...registration.options.inject(), locale: 'zh', view: 'page' });
+  const text = JSON.stringify(element);
   assert.match(text, /邮箱/u);
+  assert.match(text, /已配置|未配置/u);
   assert.doesNotMatch(text, /Host 未暴露邮箱 Remote/u);
+  assert.equal(
+    registration.component({ ...registration.options.inject(), locale: 'zh', view: 'summary' }),
+    null,
+    'the bundle config slot renders `page` only; a summary request must not duplicate the form',
+  );
   const panelSource = await readFile(join(root, 'src', 'client', 'panel.mjs'), 'utf8');
-  assert.ok(!panelSource.includes('ctx.remote'), 'the panel must receive the Remote through props, not read ctx');
+  assert.ok(!panelSource.includes('ctx.remote'), 'the panel must receive the Remote through slot inject, not read ctx');
 });
 
-test('Remote 挂载失败时导航入口仍在，页面降级为"Host 未暴露邮箱 Remote"', async () => {
+test('Remote 挂载失败时原生配置面板仍注册，降级为"Host 未暴露邮箱 Remote"', async () => {
   const { module } = await loadClientArtifact();
   const registrations = [];
   const warnings = [];
-  const ctx = clientCtx({ registrations, warnings, mountFails: true });
+  const ctx = {
+    logger: { warn: (...args) => warnings.push(args) },
+    locale: { register: () => () => {} },
+    effect(factory) { factory(); return () => {}; },
+    remote: { async $mount() { throw new Error('no gateway'); } },
+    slots: {
+      inject(name, factory) {
+        assert.equal(name, 'plugins.bundle.config');
+        factory();
+        return () => {};
+      },
+      register(options, component) {
+        registrations.push({ options, component });
+        return () => {};
+      },
+    },
+    async inject() {
+      throw new Error('must not inject the nested namespace when the mount failed');
+    },
+  };
   await assert.doesNotReject(() => module.apply(ctx));
-
-  assert.equal(warnings.length, 1, 'a failed mount is the one warning worth emitting');
-  const names = registrations.map((r) => r.options.name);
-  assert.ok(names.includes('main'), 'the page must still register when the Remote fails');
-  assert.ok(names.includes('sidebar.panellist'), 'the row must still register when the Remote fails');
-
-  const main = registrations.find((r) => r.options.name === 'main');
-  // The page wraps MailConfigPanel; assert the degraded copy on the panel
-  // component itself, which is the one that receives the mounted flag.
-  assert.match(
-    JSON.stringify(module.MailConfigPanel({ locale: 'zh', remote: {}, mounted: false })),
-    /Host 未暴露邮箱 Remote/u,
-  );
-  const pageText = JSON.stringify(main.component({ locale: 'zh', remote: {}, mounted: false }));
-  assert.match(pageText, /邮箱/u, 'the page shell still renders around the degraded panel');
+  assert.equal(registrations.length, 1);
+  assert.equal(registrations[0].options.name, 'plugins.bundle.config');
+  assert.equal(registrations[0].options.key, '@tigaly/dsh-ecpan-mail');
+  assert.equal(registrations[0].options.inject().mounted, false);
+  assert.equal(JSON.stringify(registrations[0].options.inject().remote), '{}');
+  assert.equal(warnings.length, 1);
+  const element = registrations[0].component({ ...registrations[0].options.inject(), locale: 'zh' });
+  assert.match(JSON.stringify(element), /Host 未暴露邮箱 Remote/u);
 });
 
 test('SMTP 配置：缺省按域名推导，显式值生效，sendMessage 用配置值', async () => {

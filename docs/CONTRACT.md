@@ -167,7 +167,7 @@ export function encodeModifiedUtf7(input: string): string
 3. 注册工具（见 §6）。
 4. 暴露 `ctx.ecpanMail` 服务给面板与工具共用。
 
-`src/client/`（Client 侧）职责：在**左侧导航**注册「邮箱」入口（`main` + `sidebar.panellist` 槽位，与云空间页同形），点击进入独立的邮箱配置页。邮件能力独立于云空间三件套，因此**不寄生于** `ecpan-cloud.*` 子槽位，单独安装本插件即可配置。
+`src/client/`（Client 侧）职责：在本插件的插件详情页注册原生配置面板，槽位为带 key 的 `plugins.bundle.config`（key = 包名 `@tigaly/dsh-ecpan-mail`，由插件管理器按视图 `page` 渲染）。邮件能力独立于云空间三件套，因此**不寄生于** `ecpan-cloud.*` 子槽位，也不占用左侧导航（`main` / `sidebar.panellist`），单独安装本插件即可在「插件 → 云空间邮箱」配置。
 
 ## 6. 工具
 
