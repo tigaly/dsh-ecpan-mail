@@ -1,6 +1,6 @@
 {
   "name": "@tigaly/dsh-ecpan-mail",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": false,
   "description": "Mail (IMAP) access for DeepSeek Harness: list folders and messages, read bodies and attachments, search, and toggle read state for a configured mailbox.",
   "repository": {
@@ -35,7 +35,7 @@
   },
   "engines": {
     "node": ">=22.19",
-    "dsh": "^0.3.0-rc.3"
+    "dsh": "^0.3.0-rc.3 || ^0.4.0-rc.1"
   },
   "files": [
     "lib",
